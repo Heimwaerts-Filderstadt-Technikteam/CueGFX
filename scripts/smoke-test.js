@@ -228,6 +228,19 @@ const ok = (cond, msg) => { if (cond) { passed++; console.log('  ✔ ' + msg); }
     ok(server.project.polls.find((p) => p.id === rt).ratings[3] === 1, 'Bewertung');
     const r = await send(ctl, { cmd: 'qa.show', args: { id: q1.id } });
     ok(r.ok && server.project.graphics.find((g) => g.id === r.result.graphicId).live && q1.active, 'Frage einzeln auf Sendung');
+    // Rate-Limit beim Liken: höchstens 3 Statuswechsel pro Frage und Gerät
+    const lq = server.project.questions.find((x) => x.status === 'live');
+    lq.likedBy = []; lq.likeOps = {}; lq.likes = 0;
+    const likeAs = (voter) => { try { return server.exec('qa.like', { id: lq.id, voter }); } catch (e) { return { err: e.message, code: e.code }; } };
+    const r1 = likeAs('geraet-a'), r2 = likeAs('geraet-a'), r3 = likeAs('geraet-a'), r4 = likeAs('geraet-a');
+    ok(r1.liked === true && r2.liked === false && r3.liked === true && r3.left === 0 && r4.err && /nicht mehr ändern/.test(r4.err) && lq.likes === 1, 'Like: nach 3 Wechseln gesperrt, Stand bleibt (geliked)');
+    ok(likeAs('geraet-b').liked === true && lq.likes === 2, 'Like: anderes Gerät ist nicht betroffen');
+    const ps = server.audience.personalState ? server.audience.personalState('geraet-a') : null;
+    ok(!ps || (ps.locked.includes(lq.id) && !server.audience.personalState('geraet-b').locked.includes(lq.id)), 'Gesperrte Frage wird dem Gerät gemeldet');
+    ok(!JSON.stringify(server.audience.publicState()).includes('likeOps') && !JSON.stringify(server.audience.publicState()).includes('geraet-a'), 'Zähler und Kennungen bleiben intern');
+    server.exec('qa.resetLikes', {});
+    ok(likeAs('geraet-a').liked === true, 'Likes zurücksetzen hebt auch die Sperre auf');
+
     // Sammelaktionen und Komplett-Reset
     const qids = server.project.questions.filter((x) => x.status === 'live').map((x) => x.id).slice(0, 2);
     const bk = await cmd('qa.bulk', { ids: qids, action: 'reject' });

@@ -2,6 +2,8 @@
 /* Publikum: Q&A (Moderation, Sperrwörter, Likes, aktiv/gelöst) und Umfragen (Auswahl, Mehrfachauswahl, Wortwolke, Bewertung) */
 const crypto = require('crypto');
 
+/* Wie oft ein Gerät seine Stimme (Like/Unlike) für dieselbe Frage ändern darf */
+const LIKE_CHANGES = 3;
 const uid = (n = 8) => crypto.randomBytes(12).toString('base64').replace(/[^a-zA-Z0-9]/g, '').slice(0, n);
 
 class AudienceError extends Error { constructor(code, msg) { super(msg); this.code = code; } }
@@ -165,10 +167,15 @@ function createAudience(server) {
         const voter = cleanVoter(a.voter);
         if (!voter) throw new AudienceError(400, 'Fehlende Kennung');
         if (q.status !== 'live') throw new AudienceError(403, 'Frage ist nicht freigegeben');
+        // Höchstens LIKE_CHANGES Statuswechsel (Like/Unlike) pro Frage und Gerät – gegen Hin-und-her-Klicken
+        if (!q.likeOps || typeof q.likeOps !== 'object') q.likeOps = {};
+        const used = Number(q.likeOps[voter]) || 0;
+        if (used >= LIKE_CHANGES) throw new AudienceError(429, `Deine Stimme für diese Frage lässt sich nicht mehr ändern (höchstens ${LIKE_CHANGES}×).`);
         const i = q.likedBy.indexOf(voter);
         if (i >= 0) q.likedBy.splice(i, 1); else q.likedBy.push(voter);
+        q.likeOps[voter] = used + 1;
         q.likes = q.likedBy.length;
-        return { liked: i < 0, likes: q.likes };
+        return { liked: i < 0, likes: q.likes, left: LIKE_CHANGES - used - 1 };
       }
       case 'qa.approve': { const q = findQ(a.id); q.status = 'live'; return true; }
       case 'qa.approveAll': {
@@ -235,12 +242,12 @@ function createAudience(server) {
           else if (act === 'reject') { q.status = 'rejected'; q.active = false; }
           else if (act === 'resolve') { if (q.status === 'live') { q.resolved = true; q.active = false; } }
           else if (act === 'pending') { q.status = 'pending'; q.active = false; q.resolved = false; }
-          else if (act === 'resetLikes') { q.likedBy = []; q.likes = 0; }
+          else if (act === 'resetLikes') { q.likedBy = []; q.likes = 0; q.likeOps = {}; }
           else throw Object.assign(new Error('Unbekannte Aktion: ' + act), { code: 400 });
         }
         return { count: sel.length };
       }
-      case 'qa.resetLikes': for (const q of p.questions) { q.likedBy = []; q.likes = 0; } return true;
+      case 'qa.resetLikes': for (const q of p.questions) { q.likedBy = []; q.likes = 0; q.likeOps = {}; } return true;
       case 'qa.settings': {
         const keys = ['open', 'requireName', 'title', 'moderation', 'blockedWords', 'blockedAction', 'allowLikes', 'showQuestions', 'maxLength', 'allowAnonymous'];
         for (const k of keys) if (a[k] !== undefined) qs[k] = a[k];
@@ -391,6 +398,8 @@ function createAudience(server) {
     const p = server.project;
     const mine = p.questions.filter((q) => q.voter === v).map((q) => ({ id: q.id, text: q.text, status: q.status === 'rejected' ? 'pending' : q.status, resolved: q.resolved }));
     const liked = p.questions.filter((q) => q.likedBy.includes(v)).map((q) => q.id);
+    // Fragen, bei denen dieses Gerät seine Stimme nicht mehr ändern darf
+    const locked = p.questions.filter((q) => q.likeOps && (Number(q.likeOps[v]) || 0) >= LIKE_CHANGES).map((q) => q.id);
     const votes = {};
     for (const poll of p.polls) {
       const m = voters.get(poll.id);
@@ -398,7 +407,7 @@ function createAudience(server) {
       const ans = m.get(v);
       votes[poll.id] = poll.type === 'wordcloud' ? ans.map((k) => (poll.words[k] ? poll.words[k].text : k)) : ans;
     }
-    return { mine, liked, votes };
+    return { mine, liked, locked, votes };
   }
 
   return { exec, publicState, personalState, reset: () => voters.clear() };

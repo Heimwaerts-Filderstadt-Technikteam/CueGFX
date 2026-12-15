@@ -43,6 +43,8 @@
   .like svg { width: 20px; height: 20px; }
   .like.on { color: var(--acc); border-color: var(--acc); background: color-mix(in srgb, var(--acc) 14%, var(--card)); }
   .like:disabled { cursor: default; opacity: .6; }
+  .like.locked { opacity: 1; cursor: not-allowed; }
+  .like.locked:not(.on) { opacity: .55; }
   .mine { border-style: dashed; opacity: .85; }
   .tag { font-size: 11px; border-radius: 99px; padding: 1px 8px; background: #2b2410; color: #ffd27a; font-weight: 700; }
   details { margin-top: 12px; } summary { cursor: pointer; color: var(--fg2); font-size: 14px; padding: 6px 2px; }
@@ -118,7 +120,7 @@
   let voter = store.get('cue.voter', '');
   if (!voter) { voter = (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36)).replace(/[^\w-]/g, ''); store.set('cue.voter', voter); }
   const client = new CueClient({ role: 'audience', params: { voter } });
-  let pub = null, me = { mine: [], liked: [], votes: {} }, sort = store.get('cue.sort', 'likes'), tab = 'qa', tabChosen = false;
+  let pub = null, me = { mine: [], liked: [], locked: [], votes: {} }, sort = store.get('cue.sort', 'likes'), tab = 'qa', tabChosen = false;
   const draft = {}; // Mehrfachauswahl vor dem Absenden
   const pollMsg = {}; // Hinweise je Umfrage (überstehen das Neuzeichnen)
   $('name').value = store.get('cue.name', '');
@@ -173,11 +175,12 @@
   /* ---------- Q&A ---------- */
   function qHtml(q, extra) {
     const liked = me.liked.includes(q.id);
-    const canLike = pub.qa.allowLikes && !q.resolved;
+    const locked = (me.locked || []).includes(q.id); // Stimme schon 3× geändert
+    const canLike = pub.qa.allowLikes && !q.resolved && !locked;
     return `<div class="q${q.active ? ' active' : ''}">
       <div class="body">${q.active ? '<div class="live">Wird gerade beantwortet</div>' : ''}<div class="text">${esc(q.text)}</div>
       <div class="meta">${esc(q.author)} · ${ago(q.ts)}${extra || ''}</div></div>
-      ${pub.qa.allowLikes ? `<button class="like${liked ? ' on' : ''}" data-like="${esc(q.id)}" ${canLike ? '' : 'disabled'} aria-label="Gefällt mir">${heart}<span>${q.likes || 0}</span></button>` : ''}
+      ${pub.qa.allowLikes ? `<button class="like${liked ? ' on' : ''}${locked ? ' locked' : ''}" data-like="${esc(q.id)}" ${canLike ? '' : 'disabled'} aria-label="Gefällt mir"${locked ? ' title="Deine Stimme für diese Frage ist festgelegt"' : ''}>${heart}<span>${q.likes || 0}</span></button>` : ''}
     </div>`;
   }
   function renderQA() {
@@ -208,7 +211,14 @@
     const on = !b.classList.contains('on');
     b.classList.toggle('on', on);
     const n = b.querySelector('span'); n.textContent = Math.max(0, Number(n.textContent) + (on ? 1 : -1));
-    try { await client.cmd('qa.like', { id }); } catch (err) { b.classList.toggle('on', !on); n.textContent = Math.max(0, Number(n.textContent) + (on ? -1 : 1)); }
+    const lock = () => { me.locked = (me.locked || []).concat([id]); b.disabled = true; b.classList.add('locked'); b.title = 'Deine Stimme für diese Frage ist festgelegt'; };
+    try {
+      const r = await client.cmd('qa.like', { id });
+      if (r && r.left === 0) lock(); // letzter erlaubter Wechsel
+    } catch (err) {
+      b.classList.toggle('on', !on); n.textContent = Math.max(0, Number(n.textContent) + (on ? -1 : 1));
+      if (err && (err.code === 429 || /nicht mehr ändern/.test(err.message || ''))) lock();
+    }
   });
   $('q').addEventListener('input', () => { $('cnt').textContent = $('q').value.length; });
   $('send').addEventListener('click', async () => {
