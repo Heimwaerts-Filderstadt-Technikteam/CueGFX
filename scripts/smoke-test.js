@@ -288,6 +288,8 @@ const ok = (cond, msg) => { if (cond) { passed++; console.log('  ✔ ' + msg); }
     { id: 's5', text: 'Gelöst', author: 'Z', likes: 9, likedBy: [], ts: now0, status: 'live', resolved: true, active: false }];
   server.changed();
   ok(server.stageStatus === 'läuft' && (await (await fetch(stg + '/')).text()).includes('id="stage"'), 'Bühnenmonitor-Port zeigt die Bühnenmonitor-Seite');
+  const ic = await fetch(stg + '/icon.svg'), fav = await fetch(stg + '/favicon.ico');
+  ok(ic.status === 200 && /svg/.test(ic.headers.get('content-type')) && fav.status === 200 && /png/.test(fav.headers.get('content-type')) && (await (await fetch(stg + '/')).text()).includes('rel="icon" href="/icon.svg"'), 'Bühnenmonitor hat eigenes Icon (SVG, PNG, Favicon)');
   const stD = await (await fetch(stg + '/api/state')).json();
   ok(stD.active && stD.active.id === 's2' && stD.list.map((x) => x.id).join() === 's1' && stD.total === 2, 'Bühnenmonitor: nur freigegebene, offene Fragen (keine wartenden/abgelehnten/gelösten)');
   const stst = async (u, o) => (await fetch(stg + u, o)).status;

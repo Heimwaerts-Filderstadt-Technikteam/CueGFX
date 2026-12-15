@@ -179,10 +179,12 @@ class CueServer extends EventEmitter {
     if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'Nur lesen');
     if (p === '/healthz') { res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end('ok'); return; }
     if (p === '/' || p === '/index.html' || p === '/stage' || p === '/stage/') return this._file(res, path.join(PUBLIC, 'stage', 'index.html'));
+    // Eigenes Icon: Monitor mit CueGFX-Logo
+    const icons = { '/icon.svg': 'icon.svg', '/icon-32.png': 'icon-32.png', '/favicon.ico': 'icon-32.png', '/apple-touch-icon.png': 'icon-180.png', '/icon-512.png': 'icon-512.png' };
+    if (icons[p]) return this._file(res, path.join(PUBLIC, 'stage', icons[p]));
     if (p === '/api/stage.css') return this._audienceCss(res, { stage: true });
     const allow = this._audienceAssets();
     if (p.startsWith('/media/') && allow.media.has(p.slice(7))) return this._media(req, res, p.slice(7));
-    if (p === '/favicon.ico' && allow.logo) return this._media(req, res, allow.logo);
     const sf = p.match(/^\/api\/sysfont\/(\d+)/);
     if (sf && allow.sysfont.has(Number(sf[1]))) return this._api(req, res, url, p.slice(5));
     if (p === '/api/state' || p === '/api/stream') {

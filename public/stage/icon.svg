@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e42a3b"/>
+      <stop offset="1" stop-color="#e5702a"/>
+    </linearGradient>
+  </defs>
+  <!-- Standfuß -->
+  <path d="M26 45h12l2.2 8.5H23.8z" fill="#3a404d"/>
+  <rect x="16" y="52" width="32" height="6" rx="3" fill="#3a404d"/>
+  <!-- Monitor-Rahmen -->
+  <rect x="2" y="5" width="60" height="42" rx="7" fill="#2a2f3a" stroke="#ffffff" stroke-opacity=".22" stroke-width="1"/>
+  <!-- Bildschirm mit CueGFX-Logo -->
+  <rect x="6" y="9" width="52" height="34" rx="4" fill="url(#g)"/>
+  <path d="M27.5 13.5v13l11-6.5z" fill="#fff"/>
+  <rect x="17" y="30" width="30" height="5" rx="1.8" fill="#fff"/>
+  <rect x="17" y="37" width="17" height="3" rx="1.2" fill="#fff"/>
+</svg>
